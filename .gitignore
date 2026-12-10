@@ -1,0 +1,10 @@
+build/
+cmake-build-*/
+out/
+*.exe
+*.obj
+*.o
+__pycache__/
+*.py[cod]
+.vscode/
+.vs/
