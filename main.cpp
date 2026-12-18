@@ -1,3 +1,8 @@
+//Подключение русского языка для Windows
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -12,36 +17,46 @@
 
 namespace {
 
-std::unique_ptr<Integrator> createIntegrator(const std::string& method) {
-    if (method == "rk4") {
-        return std::make_unique<RK4Integrator>();
+    std::unique_ptr<Integrator> createIntegrator(const std::string& method) {
+        if (method == "rk4") {
+            return std::make_unique<RK4Integrator>();
+        }
+        if (method == "euler") {
+            return std::make_unique<EulerIntegrator>();
+        }
+        throw std::invalid_argument("Неизвестный метод интегрирования: " + method);
     }
-    if (method == "euler") {
-        return std::make_unique<EulerIntegrator>();
-    }
-    throw std::invalid_argument("Неизвестный метод интегрирования: " + method);
-}
 
-void printHelp() {
-    std::cout << "Симулятор движения тела в системе Земля-Солнце (точки Лагранжа)\n"
-              << "Использование: lagrange_sim [опции]\n"
-              << "  -r, --radius <число>   Полярный радиус r (в а.е.)\n"
-              << "  -a, --angle <число>    Полярный угол theta (в градусах)\n"
-              << "      --vx <число>       Начальная скорость Vx\n"
-              << "      --vy <число>       Начальная скорость Vy\n"
-              << "  -t, --time <число>     Время симуляции\n"
-              << "      --dt <число>       Шаг интегрирования по времени\n"
-              << "  -m, --method <метод>   Метод интегрирования: rk4 или euler\n"
-              << "  -o, --out <файл>       Имя выходного CSV-файла\n"
-              << "  -h, --help             Показать эту справку\n";
-}
+    void printHelp() {
+        std::cout << "Симулятор движения тела в системе Земля-Солнце (точки Лагранжа)\n"
+                  << "Использование: lagrange_sim [опции]\n"
+                  << "  -p, --point <имя>      Выбор точки Лагранжа: L1, L2, L3, L4, L5 (по умолчанию L4)\n"
+                  << "  -r, --radius <число>   Полярный радиус r (в а.е.) — переопределяет --point\n"
+                  << "  -a, --angle <число>    Полярный угол theta (в градусах) — переопределяет --point\n"
+                  << "      --dx <число>       Начальное смещение по X от выбранной точки (по умолчанию 0)\n"
+                  << "      --dy <число>       Начальное смещение по Y от выбранной точки (по умолчанию 0)\n"
+                  << "      --vx <число>       Начальная скорость Vx\n"
+                  << "      --vy <число>       Начальная скорость Vy\n"
+                  << "  -t, --time <число>     Время симуляции\n"
+                  << "      --dt <число>       Шаг интегрирования по времени\n"
+                  << "  -m, --method <метод>   Метод интегрирования: rk4 или euler\n"
+                  << "  -o, --out <файл>       Имя выходного CSV-файла\n"
+                  << "  -h, --help             Показать эту справку\n";
+    }
 
 } // namespace
 
 int main(int argc, char** argv) {
-    // Координаты точки Лагранжа L4 по умолчанию
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+#endif
+    std::string point = "L4";
+    bool use_polar = false;
     double r = 0.9999985;
     double theta_deg = 60.00015;
+    double dx = 0.0;
+    double dy = 0.0;
     double vx = 0.0;
     double vy = 0.0;
     double total_time = 20.0;
@@ -60,10 +75,19 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("Не указано значение для параметра: " + arg);
             }
             std::string val = argv[++i];
-            if (arg == "-r" || arg == "--radius") {
+            if (arg == "-p" || arg == "--point") {
+                point = val;
+                use_polar = false;
+            } else if (arg == "-r" || arg == "--radius") {
                 r = std::stod(val);
+                use_polar = true;
             } else if (arg == "-a" || arg == "--angle") {
                 theta_deg = std::stod(val);
+                use_polar = true;
+            } else if (arg == "--dx") {
+                dx = std::stod(val);
+            } else if (arg == "--dy") {
+                dy = std::stod(val);
             } else if (arg == "--vx") {
                 vx = std::stod(val);
             } else if (arg == "--vy") {
@@ -90,9 +114,32 @@ int main(int argc, char** argv) {
 
         const System system;
         const auto integrator = createIntegrator(method);
+        const auto collinear = system.findCollinearPoints();
 
-        // Переводим входные полярные координаты в декартовы
-        const Vec2<double> start_pos = System::polarToCartesian(r, theta_deg);
+        std::cout << std::fixed << std::setprecision(10)
+                  << "Найденные коллинеарные точки (бисекция):\n"
+                  << "  L1 = (" << collinear.L1.x << ", " << collinear.L1.y << ")\n"
+                  << "  L2 = (" << collinear.L2.x << ", " << collinear.L2.y << ")\n"
+                  << "  L3 = (" << collinear.L3.x << ", " << collinear.L3.y << ")\n\n";
+
+        Vec2<double> base_pos{};
+        if (use_polar) {
+            base_pos = System::polarToCartesian(r, theta_deg);
+        } else if (point == "L1" || point == "l1") {
+            base_pos = collinear.L1;
+        } else if (point == "L2" || point == "l2") {
+            base_pos = collinear.L2;
+        } else if (point == "L3" || point == "l3") {
+            base_pos = collinear.L3;
+        } else if (point == "L4" || point == "l4") {
+            base_pos = {0.5 - System::kEarthSunMu, 0.8660254037844386};
+        } else if (point == "L5" || point == "l5") {
+            base_pos = {0.5 - System::kEarthSunMu, -0.8660254037844386};
+        } else {
+            throw std::invalid_argument("Неизвестная точка Лагранжа: " + point + " (ожидается L1..L5)");
+        }
+
+        const Vec2<double> start_pos{base_pos.x + dx, base_pos.y + dy};
         State current_state{start_pos, {vx, vy}};
 
         std::ofstream out(output_file);
@@ -121,7 +168,8 @@ int main(int argc, char** argv) {
         }
 
         const double drift = (current_state.pos - start_pos).length();
-        std::cout << "Расчет завершен (метод: " << method << ")!\n"
+        std::cout << std::setprecision(8)
+                  << "Расчет завершен (метод: " << method << ")!\n"
                   << "Старт:  (" << start_pos.x << ", " << start_pos.y << ")\n"
                   << "Финиш:  (" << current_state.pos.x << ", " << current_state.pos.y << ")\n"
                   << "Сдвиг от точки старта: " << drift << " а.е.\n";

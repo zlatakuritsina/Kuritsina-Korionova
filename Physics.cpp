@@ -1,9 +1,10 @@
 #include "Physics.h"
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 namespace {
-constexpr double kPi = 3.14159265358979323846;
+    constexpr double kPi = 3.14159265358979323846;
 }
 
 // 1. Конструктор класса System
@@ -51,4 +52,57 @@ State System::computeDerivative(const State& s) const {
 
     // Возвращаем {вектор_скорости, вектор_ускорения}
     return {s.vel, {ax, ay}};
+}
+
+// 4. Вспомогательный метод бисекции для поиска корня a_x(x) = 0 на [left, right]
+double System::bisectX(double left, double right, double tol) const {
+    auto f = [this](double x) {
+        // Второе поле State в производной — это вектор ускорения {ax, ay}
+        return computeDerivative({{x, 0.0}, {0.0, 0.0}}).vel.x;
+    };
+
+    double f_left = f(left);
+    double f_right = f(right);
+
+    if (f_left * f_right > 0.0) {
+        throw std::runtime_error("На заданном интервале нет смены знака для метода бисекции");
+    }
+
+    while ((right - left) > tol) {
+        const double mid = 0.5 * (left + right);
+        const double f_mid = f(mid);
+
+        if (f_mid == 0.0) {
+            return mid;
+        }
+        if (f_left * f_mid < 0.0) {
+            right = mid;
+            f_right = f_mid;
+        } else {
+            left = mid;
+            f_left = f_mid;
+        }
+    }
+
+    return 0.5 * (left + right);
+}
+
+// 5. Нахождение коллинеарных точек Лагранжа L1, L2 и L3
+System::CollinearPoints System::findCollinearPoints() const {
+    const double sun_x = -mu_;
+    const double earth_x = 1.0 - mu_;
+
+    // Адаптивный отступ от сингулярностей (меньше радиуса сферы Хилла)
+    const double hill_radius = std::cbrt(mu_ / 3.0);
+    const double eps = std::min(1e-5, 0.1 * hill_radius);
+
+    const double x_L3 = bisectX(-2.0, sun_x - eps);
+    const double x_L1 = bisectX(sun_x + eps, earth_x - eps);
+    const double x_L2 = bisectX(earth_x + eps, 2.0);
+
+    return {
+            {x_L1, 0.0},
+            {x_L2, 0.0},
+            {x_L3, 0.0}
+    };
 }

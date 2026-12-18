@@ -20,12 +20,10 @@ cmake --build build
 
 Готовый файл `lagrange_sim.exe` (или `lagrange_sim` на Linux/macOS) появится в папке `build/`.
 
-*Примечание для Windows: если в консоли вместо русского текста выводятся кракозябры, перед запуском программы выполните `chcp 65001`.*
+## Графики и анализ результатов
 
-## Графики
-
-Если нужно строить графики по выходным CSV-файлам, понадобится Python 3 с установленными библиотеками `pandas` и `matplotlib`:
+Если нужно строить графики по выходным CSV-файлам и запускать тесты сходимости (`plot.py`, `benchmark.py`, `benchmark_L1.py`), понадобится Python 3 с установленными библиотеками `numpy`, `pandas`, `matplotlib` и `scipy`:
 
 ```bash
-pip install pandas matplotlib
+python -m pip install numpy pandas matplotlib scipy
 ```
